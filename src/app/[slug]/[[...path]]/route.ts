@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { q } from "@/lib/db";
-import { missingEnv } from "@/lib/auth";
+import { isAuthed, missingEnv } from "@/lib/auth";
 import { findFunction, runFunction } from "@/lib/functions";
+import { dataHelperScript, handleLiveData } from "@/lib/live-data";
 import { RequestBodyError, readBytesLimited } from "@/lib/request-body";
 import { SUBDOMAIN_ROOT, slugError } from "@/lib/shared";
 import { checkSitePassword, clearAttempts, createUnlockToken, tooManyAttempts, unlockCookieName, verifyUnlockToken } from "@/lib/site-password";
@@ -41,7 +42,7 @@ function shim(slug: string) {
 
 function injectEnv(html: string, env: Record<string, string>, slug: string, hasApi: boolean) {
   const json = JSON.stringify(env || {}).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  const tag = `<script>window.NUKE_ENV=Object.freeze(${json});${hasApi ? shim(slug) : ""}</script>`;
+  const tag = `<script>window.NUKE_ENV=Object.freeze(${json});${hasApi ? shim(slug) : ""}${dataHelperScript(slug)}</script>`;
   const head = /<head\b[^>]*>/i.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
   const doctype = /<!doctype\b[^>]*>/i.exec(html);
@@ -78,8 +79,9 @@ async function serve(req: NextRequest, ctx: Ctx, head: boolean) {
     return page(404, "Not found", "This page does not exist.");
   }
 
-  const proj = (await q<{ id: number; did: number | null; env: Record<string, string> | null; has_api: boolean; pw: string | null }>(
-    `SELECT p.id, p.active_deployment_id AS did, d.env, p.site_password AS pw,
+  const proj = (await q<{ id: number; did: number | null; env: Record<string, string> | null; has_api: boolean; pw: string | null; data_public: boolean; edited_latest: boolean }>(
+    `SELECT p.id, p.active_deployment_id AS did, d.env, p.site_password AS pw, p.data_public,
+            (d.source = 'edit' AND d.number = (SELECT MAX(number) FROM nuke_deployments WHERE project_id = p.id AND status = 'READY')) AS edited_latest,
             EXISTS (SELECT 1 FROM nuke_files f WHERE f.deployment_id = p.active_deployment_id AND f.path LIKE 'api/%' AND f.path ~ '\\.(js|mjs|cjs|ts)$') AS has_api
      FROM nuke_projects p LEFT JOIN nuke_deployments d ON d.id = p.active_deployment_id WHERE p.slug=$1`, [slug]))[0];
   if (!proj) return page(404, "Not found", "No project lives at this address.");
@@ -109,6 +111,14 @@ async function serve(req: NextRequest, ctx: Ctx, head: boolean) {
   if (!unlocked) {
     if (rel === "api" || rel.startsWith("api/")) return Response.json({ error: "This site is password protected." }, { status: 401, headers: { "Cache-Control": "no-store" } });
     return lockPage();
+  }
+
+  // The project's live data (window.NukeData). Handled before functions, so it works without an api/ folder.
+  if (rel === "api/__data") {
+    return handleLiveData(req, {
+      id: proj.id, did: proj.did, hasPassword: !!proj.pw, dataPublic: proj.data_public,
+      owner: await isAuthed(), editedLatest: !!proj.edited_latest,
+    }, head);
   }
 
   // Everything under api/ is private server code: it runs, it is never downloaded.

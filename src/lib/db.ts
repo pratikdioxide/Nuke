@@ -125,6 +125,16 @@ CREATE TABLE IF NOT EXISTS nuke_env_vars (
 DROP TABLE IF EXISTS nuke_fn_logs;
 CREATE TABLE IF NOT EXISTS nuke_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- the saved screenshot of each project (one row per project, kept apart so project list queries stay small)
+-- live data: one JSON document per project (read/saved by pages through window.NukeData and mirrored into its data.json)
+ALTER TABLE nuke_projects ADD COLUMN IF NOT EXISTS data_public BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS nuke_site_data (
+  project_id INT PRIMARY KEY REFERENCES nuke_projects(id) ON DELETE CASCADE,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  rev INT NOT NULL DEFAULT 0,
+  file_hash TEXT,
+  mirrored TEXT[] NOT NULL DEFAULT '{}',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE TABLE IF NOT EXISTS nuke_thumbs (
   project_id INT PRIMARY KEY REFERENCES nuke_projects(id) ON DELETE CASCADE,
   deployment_id INT NOT NULL,

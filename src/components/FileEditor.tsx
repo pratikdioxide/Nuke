@@ -224,7 +224,7 @@ export default function FileEditor({ slug, files }: { slug: string; files: F[] }
       const entries = Object.entries(work);
       const keep = entries.filter(([, e]) => e.ref && !e.item).map(([p, e]) => ({ path: p, hash: e.ref!.hash, size: e.ref!.size }));
       const changed = await pushItems(entries.filter(([, e]) => e.item).map(([p, e]) => ({ path: p, data: e.item!.data })));
-      const result = await createDeploy(slug, { files: [...keep, ...changed], message: message || `Edited ${changes} file(s)` });
+      const result = await createDeploy(slug, { files: [...keep, ...changed], message: message || `Edited ${changes} file(s)`, source: "edit" });
       router.push(`/dashboard/${slug}/deployments/${result.number}`);
       router.refresh();
     } catch (e) { setError((e as Error).message); setBusy(false); }

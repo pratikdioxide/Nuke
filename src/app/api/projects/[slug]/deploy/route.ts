@@ -22,7 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       .filter((f: any) => f && typeof f.path === "string" && /^[a-f0-9]{64}$/.test(f.hash))
       .map((f: any) => ({ path: f.path, hash: f.hash, size: Number(f.size) || 0 }));
     const log = new Logger();
-    result = await createDeployment({ project, refs, message: message || "Manual deploy", source: "upload", origin, log });
+    result = await createDeployment({ project, refs, message: message || "Manual deploy", source: body.source === "edit" ? "edit" : "upload", origin, log });
   } else {
     return Response.json({ error: "Nothing to deploy." }, { status: 400 });
   }

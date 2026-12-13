@@ -148,3 +148,39 @@ export function PasswordForm({ slug, enabled: initialEnabled }: { slug: string; 
     </div>
   );
 }
+
+export function LiveDataForm({ slug, enabled: initial, hasPassword }: { slug: string; enabled: boolean; hasPassword: boolean }) {
+  const [enabled, setEnabled] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <div className="card card-pad stack">
+      <h2>Live data</h2>
+      <p className="sub" style={{ margin: 0 }}>Pages can keep their data with <code className="i">NukeData.get()</code> and <code className="i">NukeData.set(obj)</code>. It is saved as JSON for this project and mirrored into its <code className="i">data.json</code> file.</p>
+      {hasPassword ? (
+        <p className="hint" style={{ margin: 0 }}>This site has a password, so everyone who unlocks it can read and change the data. You, signed in here, always can.</p>
+      ) : (
+        <label className="row" style={{ alignItems: "center", gap: 12 }}>
+          <input type="checkbox" checked={enabled} onChange={(e) => { setEnabled(e.target.checked); setMsg(""); setError(""); }} />
+          <span>Anyone with the link can read and change the live data</span>
+        </label>
+      )}
+      {!hasPassword && <p className="sub" style={{ margin: 0 }}>Off by default. While it is off, the data only works for you (signed in to Nuke). Turn it on for public pages such as guest books. Do not store secrets there.</p>}
+      {error && <p className="error">{error}</p>}{msg && <p className="hint">{msg}</p>}
+      {!hasPassword && (
+        <div>
+          <button className="btn btn-primary" disabled={busy || enabled === saved} onClick={async () => {
+            setBusy(true); setError(""); setMsg("");
+            try {
+              await api(`/api/projects/${encodeURIComponent(slug)}`, "PATCH", { dataPublic: enabled });
+              setSaved(enabled);
+              setMsg(enabled ? "Live data is open to anyone with the link." : "Live data is locked to you.");
+            } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+          }}>{busy ? "Saving…" : "Save"}</button>
+        </div>
+      )}
+    </div>
+  );
+}

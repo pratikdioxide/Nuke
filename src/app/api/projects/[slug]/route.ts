@@ -23,6 +23,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     }
     await q("UPDATE nuke_projects SET site_password=$1 WHERE id=$2", [hashSitePassword(body.sitePassword), project.id]);
   }
+  // Live data access: true = anyone with the link can read and change the project's live data.
+  if (typeof body.dataPublic === "boolean") await q("UPDATE nuke_projects SET data_public=$1 WHERE id=$2", [body.dataPublic, project.id]);
   // Bubble color: a #rrggbb string, or null for the default look.
   if (body.bubbleColor === null) {
     await q("UPDATE nuke_projects SET bubble_color=NULL WHERE id=$1", [project.id]);

@@ -1,10 +1,13 @@
+import CopyButton from "@/components/CopyButton";
 import { SUPPORTED_PACKAGES } from "@/lib/shared";
 
-export type DocId = "start" | "env" | "functions" | "example" | "git" | "manage" | "limits" | "fix";
+export type DocId = "start" | "prompts" | "env" | "data" | "functions" | "example" | "git" | "manage" | "limits" | "fix";
 
 export const DOC_SECTIONS: { id: DocId; label: string; blurb: string }[] = [
   { id: "start", label: "Quick start", blurb: "Create a project and deploy your first site." },
+  { id: "prompts", label: "Copy prompts", blurb: "Paste into an AI to build sites that fit Nuke." },
   { id: "env", label: "Environment variables", blurb: "Store secrets and public config safely." },
+  { id: "data", label: "Live data (JSON)", blurb: "Pages that save what you type, with no backend code." },
   { id: "functions", label: "Functions (api/)", blurb: "Write server-side endpoints inside an api/ folder." },
   { id: "example", label: "Example: tracker", blurb: "A full project that stores data in a database." },
   { id: "git", label: "GitHub & deploy hooks", blurb: "Deploy from a repo and redeploy on every push." },
@@ -12,6 +15,88 @@ export const DOC_SECTIONS: { id: DocId; label: string; blurb: string }[] = [
   { id: "limits", label: "Limits", blurb: "File counts, sizes and reserved names." },
   { id: "fix", label: "Troubleshooting", blurb: "Common problems and how to fix them." },
 ];
+
+const PROMPT_SITE = `You are building a website that will be hosted on "Nuke", a private hosting app. Follow these rules exactly.
+
+OUTPUT
+- Give me every file as its own code block with the path as a heading (index.html, style.css, app.js ...).
+- The entry file MUST be index.html in the root. Use RELATIVE paths (./style.css, not /style.css).
+- No build step, no npm. Plain HTML/CSS/JS only. CDN <script> tags are fine.
+
+SAVING DATA (no backend needed)
+- Nuke injects a helper into every HTML page:
+    NukeData.get()      -> Promise of the saved object ({} when nothing is saved yet)
+    NukeData.set(obj)   -> saves the WHOLE object (debounced, automatic, no Save button)
+    NukeData.watch(cb)  -> cb(newData) runs when the data changes in another tab/device
+- Keep everything under ONE object, e.g. { todos: [...] }. Save on every change.
+- Also give me a starting data.json with the same shape. The page should fall back to fetch('data.json') while NukeData.get() returns {}.
+- Do not store secrets in the data. Max 1 MB.
+- Public settings are in window.NUKE_ENV. Never put secrets in browser code.
+
+TASK
+Build: <DESCRIBE YOUR SITE HERE>`;
+
+const PROMPT_FN = `You are writing a backend function for a project hosted on "Nuke". Follow these rules exactly.
+
+LOCATION
+- Put each function in the api/ folder: api/<name>.js (or .ts). The page calls it with fetch('/api/<name>').
+- api/users/index.js -> /api/users.
+
+HANDLER SHAPE (use ONE)
+  export default async function handler(req, res) { ... }
+  -- or --
+  export async function GET(request) { return Response.json({ ok: true }); }   // also POST, PUT, PATCH, DELETE
+
+REQUEST / RESPONSE
+- req.method, req.query, req.body (JSON already parsed), req.headers, req.cookies.
+- Reply with res.status(200).json({...}). Send exactly one response.
+
+LIMITS
+- 25 s per call, 4 MB request, 6 MB response, 120 calls/min per visitor.
+- Only these packages can be imported: @neondatabase/serverless, pg, ws. Nuke does not run npm install.
+- Relative imports between my own files are fine.
+
+SECRETS
+- Read them from process.env.NAME (set in the project's Environment tab as Server only). Never hard-code keys.
+- If the data is simple (a list, notes, settings), do NOT write a function: use NukeData instead.
+
+TASK
+Write: <DESCRIBE THE ENDPOINT(S) HERE>
+Also show the fetch('/api/...') code for index.html.`;
+
+const PROMPT_FIX = `My project on Nuke is not working. Nuke rules: files are served as a normal website, saved data uses NukeData.get()/NukeData.set(obj) (a helper Nuke injects), backend files live in api/ with export default async function handler(req, res), only @neondatabase/serverless / pg / ws can be imported, paths must be relative.
+
+What I expected: <...>
+What happens: <...>
+Browser console / response error: <paste here>
+Relevant code: <paste here>
+
+Tell me the cause first, then give the corrected full file.`;
+
+function PromptCard({ title, hint, prompt }: { title: string; hint: string; prompt: string }) {
+  return (
+    <div className="card card-pad stack" style={{ margin: "12px 0" }}>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        <div><b style={{ color: "var(--text)" }}>{title}</b><div className="sub" style={{ margin: "2px 0 0" }}>{hint}</div></div>
+        <CopyButton text={prompt} label="Copy prompt" />
+      </div>
+      <pre style={{ maxHeight: 180, overflow: "auto", whiteSpace: "pre-wrap", margin: 0 }}>{prompt}</pre>
+    </div>
+  );
+}
+
+const LIVE_EXAMPLE = `// index.html (script part). Everything saves itself, there is no Save button.
+let state = { todos: [] };
+
+NukeData.get().then((d) => { if (d.todos) state = d; render(); });
+
+function change() {
+  render();
+  NukeData.set(state);          // debounced (400 ms)
+}
+
+// Optional: changes made in another tab or on another device appear here within ~3 seconds
+NukeData.watch((d) => { state = d; render(); });`;
 
 function DocBody({ id }: { id: DocId }) {
   switch (id) {
@@ -25,6 +110,15 @@ function DocBody({ id }: { id: DocId }) {
         <li>Nuke creates a numbered <b>deployment</b> with logs. A failed deployment never replaces the live site.</li>
       </ol>
       <p>If your upload sits inside a wrapper folder (for example <code>my-site/index.html</code>) or a build folder (<code>dist</code>, <code>build</code>, <code>out</code>, <code>public</code>, <code>docs</code>), Nuke finds the right root automatically and says so in the logs.</p>
+        </>
+      );
+    case "prompts":
+      return (
+        <>
+      <p>Paste one of these into ChatGPT, Claude or Gemini, replace the <code>&lt;...&gt;</code> part with what you want, and upload the files it gives you.</p>
+      <PromptCard title="Build a site" hint="Plain HTML/CSS/JS that saves its own data with NukeData." prompt={PROMPT_SITE} />
+      <PromptCard title="Write a backend function" hint="An api/ endpoint with the right shape, limits, packages and secrets." prompt={PROMPT_FN} />
+      <PromptCard title="Fix a broken project" hint="Gives the AI all Nuke rules plus your error." prompt={PROMPT_FIX} />
         </>
       );
     case "env":
@@ -47,6 +141,28 @@ function DocBody({ id }: { id: DocId }) {
         <li>Use <b>Paste .env</b> to add many at once. Pasted values start as Server only.</li>
         <li>Encryption uses <code>NUKE_SECRETS_ENCRYPTION_KEY</code>. Set it once and never change it, or saved values cannot be read again. Keep a backup.</li>
         <li>Functions only receive <b>this project&apos;s</b> variables. Nuke&apos;s own settings (<code>NUKE_PASSWORD</code>, its <code>DATABASE_URL</code>) are never passed to them.</li>
+      </ul>
+        </>
+      );
+    case "data":
+      return (
+        <>
+      <p>Want a to-do list, notes page or tracker where whatever you type is stored automatically? Every HTML page gets a <code>NukeData</code> helper. The data is kept as one JSON document for the project, and <b>every change is also written into the project&apos;s own <code>data.json</code> file</b> (open the Files tab to see it).</p>
+      <pre>{LIVE_EXAMPLE}</pre>
+      <table className="doc-table">
+        <thead><tr><th>Call</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>NukeData.get()</code></td><td>Returns the saved object, or <code>{"{}"}</code> when nothing is saved yet.</td></tr>
+          <tr><td><code>NukeData.set(obj)</code></td><td>Replaces the whole object. Saves about 0.4 s after the last call. <code>NukeData.set(obj, 0)</code> saves right now and returns a promise.</td></tr>
+          <tr><td><code>NukeData.watch(cb)</code></td><td>Calls <code>cb(data)</code> when the data changes somewhere else.</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li><b>Who can use it:</b> projects are public by default, so live data is <b>locked</b> unless you are signed in to Nuke, the site has a <b>password</b>, or you switch on <b>Settings → Live data → Anyone with the link</b>. Do not store secrets in it.</li>
+        <li><b>data.json is two-way:</b> if you edit <code>data.json</code> in the Files tab and press Commit &amp; deploy, the page picks up your change (invalid JSON is ignored). Uploading the project again or rolling back never wipes saved data: your live data wins and the file is repaired.</li>
+        <li><b>Starting data:</b> put a <code>data.json</code> in your upload. While nothing is saved yet, the page can read it with <code>fetch(&quot;data.json&quot;)</code>.</li>
+        <li><b>Compatibility:</b> the same helper is also available as <code>LabData</code>, so pages written for Lab work here unchanged.</li>
+        <li><b>Limit:</b> 1 MB per project. For bigger or relational data use a function with a database.</li>
       </ul>
         </>
       );
@@ -138,6 +254,8 @@ export default async function handler(req, res) {
           <tr><td>Env var is <code>undefined</code> in a function</td><td>It must exist in this project&apos;s Environment tab with the exact name. Function output is not stored, so test the call and check the response.</td></tr>
           <tr><td><code>Package &quot;x&quot; is not available</code></td><td>Only the supported packages can be imported. Bundle other code into your file.</td></tr>
           <tr><td>Value shows &quot;cannot decrypt&quot;</td><td><code>NUKE_SECRETS_ENCRYPTION_KEY</code> changed. Restore the old key, or enter the value again.</td></tr>
+          <tr><td><code>Live data is locked</code> / 403 on <code>/api/__data</code></td><td>The site is public and live data is off. Sign in to Nuke in the same browser, add a site password, or turn on Settings → Live data.</td></tr>
+          <tr><td>Edits on the page do not show in <code>data.json</code></td><td>Reload the Files tab. The file is updated on the first save after the page loads.</td></tr>
           <tr><td>500 from a function</td><td>Function logs are not stored. Reproduce the call and read the response, or run the function code locally.</td></tr>
         </tbody>
       </table>

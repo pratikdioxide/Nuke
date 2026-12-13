@@ -7,6 +7,8 @@ export type Project = {
   /** scrypt hash of the site password; null = the site is public */
   site_password: string | null;
   pinned: boolean;
+  /** anyone with the link may read and change the live data (window.NukeData); off = only the owner / password holders */
+  data_public: boolean;
   /** landing-page bubble tint as #rrggbb; null = default look */
   bubble_color: string | null;
   active_deployment_id: number | null; git_repo: string | null; git_branch: string | null;

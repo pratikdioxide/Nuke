@@ -14,6 +14,7 @@ Built with Next.js 15 (App Router) + Postgres (Neon). Pure black, fully responsi
 - **Functions**: files in `api/` run on the server (like Vercel). `fetch("/api/x")` from your page just works
 - Function calls are **not logged**: nothing from `api/` calls is stored in the database
 - **Project screenshots**: every live project gets a preview picture on the dashboard, taken by a real headless Chromium on the server and stored in the database. It is retaken only when the live deployment changes, or with **Retake screenshot**
+- **Live data**: every page gets `NukeData.get() / set(obj) / watch(cb)`; the data is stored as JSON per project and mirrored into the project's own `data.json` (hand edits of that file are picked up). Locked unless you are signed in, the site has a password, or you enable it in Settings
 - File editor, deploy hook URL (GitHub push webhook), clean URLs, custom `404.html`, single-page-app fallback (extensionless addresses with no matching file serve `index.html` with status 200 unless the project has its own `404.html`)
 - Existing projects, env vars and secrets from earlier versions are migrated automatically
 
