@@ -86,7 +86,7 @@ export async function handleLiveData(req: Request, p: LiveProject, head: boolean
   // Sites are public by default, so reading or changing the data needs one of: the owner is signed in,
   // the site has a password (already entered), or the owner opted in with "anyone with the link".
   if (!(p.owner || p.hasPassword || p.dataPublic)) {
-    return reply(403, { error: "Live data is locked. Turn it on in the project's Settings (or protect the site with a password)." });
+    return reply(403, { error: "Live data is locked. Sign in to Nuke in this browser, turn on \"Anyone with the link\" in the project's Settings, or protect the site with a password." });
   }
 
   if (req.method === "GET" || req.method === "HEAD") {
@@ -120,14 +120,20 @@ export async function handleLiveData(req: Request, p: LiveProject, head: boolean
   return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD, POST, PUT" } });
 }
 
-/** window.NukeData (also available as window.LabData, so pages written for Lab keep working here). */
+/**
+ * window.NukeData (also available as window.LabData, so pages written for Lab keep working here).
+ * - Tries /<slug>/api/__data first and falls back to /api/__data (a site opened on <slug>.<root> is mapped by the Worker).
+ * - Failures are no longer silent: they are logged to the console and set()/get() reject with the server's message.
+ */
 export function dataHelperScript(slug: string): string {
-  return `(function(){var U=${JSON.stringify(`/${slug}/api/__data`)},rev=-1,timer=null,pending=null,subs=[],poll=null;` +
-    `function chk(r){return r.json().then(function(j){if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j})}` +
-    `function get(){return fetch(U,{cache:"no-store"}).then(chk).then(function(j){rev=j.rev;return j.data})}` +
-    `function flush(){var d=pending;pending=null;timer=null;return fetch(U,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}).then(chk).then(function(j){if(j&&j.rev!=null)rev=j.rev;return j})}` +
+  return `(function(){var B=[${JSON.stringify(`/${slug}/api/__data`)},"/api/__data"],U=B[0],ok=false,rev=-1,timer=null,pending=null,subs=[],poll=null;` +
+    `function go(u,o){return fetch(u,o).then(function(r){return r.json().catch(function(){return null}).then(function(j){return{r:r,j:j}})})}` +
+    `function call(o){return go(U,o).then(function(x){if(x.r.status===404&&!ok&&U===B[0]){U=B[1];return go(U,o)}return x}).then(function(x){` +
+    `if(!x.r.ok){var m=(x.j&&x.j.error)||("HTTP "+x.r.status);console.error("NukeData: "+m);throw new Error(m)}ok=true;return x.j})}` +
+    `function get(){return call({cache:"no-store"}).then(function(j){rev=j.rev;return j.data})}` +
+    `function flush(){var d=pending;pending=null;timer=null;return call({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}).then(function(j){if(j&&j.rev!=null)rev=j.rev;return j})}` +
     `function set(d,wait){pending=d;clearTimeout(timer);if(wait===0)return flush();timer=setTimeout(function(){flush().catch(function(){})},wait==null?400:wait);return Promise.resolve()}` +
-    `function watch(cb,ms){subs.push(cb);if(poll)return;poll=setInterval(function(){if(pending)return;fetch(U,{cache:"no-store"}).then(chk).then(function(j){if(j.rev!==rev){rev=j.rev;subs.forEach(function(f){f(j.data)})}}).catch(function(){})},ms||3000)}` +
+    `function watch(cb,ms){subs.push(cb);if(poll)return;poll=setInterval(function(){if(pending)return;call({cache:"no-store"}).then(function(j){if(j.rev!==rev){rev=j.rev;subs.forEach(function(f){f(j.data)})}}).catch(function(){})},ms||3000)}` +
     `addEventListener("pagehide",function(){if(pending)flush().catch(function(){})});` +
     `window.NukeData=window.LabData={get:get,set:set,watch:watch}})();`;
 }
