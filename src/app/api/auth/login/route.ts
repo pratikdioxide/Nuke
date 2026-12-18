@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { COOKIE, createToken, missingEnv, passwordMatches } from "@/lib/auth";
+import { COOKIE, createToken, missingEnv, passwordMatches, sessionCookieDomain } from "@/lib/auth";
 
 const attempts = new Map<string, { n: number; reset: number }>();
 
@@ -17,8 +17,10 @@ export async function POST(req: Request) {
   }
   attempts.delete(ip);
   const { token, maxAge } = createToken();
+  const domain = sessionCookieDomain(req.headers.get("x-forwarded-host") || req.headers.get("host"));
   (await cookies()).set(COOKIE, token, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge,
+    ...(domain ? { domain } : {}),
   });
   return Response.json({ ok: true });
 }
