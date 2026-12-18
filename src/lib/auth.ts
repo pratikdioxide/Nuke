@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { SUBDOMAIN_ROOT } from "./shared";
 
 export const COOKIE = "nuke_session";
 const TTL_MS = 7 * 24 * 3600 * 1000;
@@ -36,6 +37,16 @@ export function passwordMatches(input: string): boolean {
   if (!pw) return false;
   const h = (s: string) => crypto.createHash("sha256").update(s).digest();
   return crypto.timingSafeEqual(h(input), h(pw));
+}
+
+/**
+ * Sites are served on <slug>.<SUBDOMAIN_ROOT>, a different host than the dashboard. A host-only cookie never reaches
+ * them, so the signed-in owner looked like an anonymous visitor there (live data answered 403). On the real domain the
+ * session cookie is therefore scoped to the whole domain. On localhost / other hosts it stays host-only.
+ */
+export function sessionCookieDomain(host: string | null | undefined): string | undefined {
+  const h = (host || "").toLowerCase().split(":")[0];
+  return h === SUBDOMAIN_ROOT || h.endsWith("." + SUBDOMAIN_ROOT) ? SUBDOMAIN_ROOT : undefined;
 }
 
 export async function isAuthed(): Promise<boolean> {
